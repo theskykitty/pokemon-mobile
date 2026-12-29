@@ -1,0 +1,53 @@
+import { useState } from 'react';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { colors, Icon, IconButton, type } from '@/components/collector-ui';
+
+/** Card count with search and filter icons. The search field opens in place of the count, at the same height. */
+export function CollectionToolbar({ summary, query, onChangeQuery, filtered, onOpenFilters }: {
+  summary: string;
+  query: string;
+  onChangeQuery: (query: string) => void;
+  filtered: boolean;
+  onOpenFilters: () => void;
+}) {
+  const [opened, setOpened] = useState(false);
+  const searching = opened || query.length > 0;
+
+  return (
+    <View style={styles.row}>
+      {searching ? (
+        <View style={styles.field}>
+          <Icon name="search" size={20} color={colors.muted} />
+          <TextInput autoFocus accessibilityLabel="Search your collection" placeholder="Search your collection"
+            placeholderTextColor={colors.faint} value={query} onChangeText={onChangeQuery}
+            onFocus={() => setOpened(true)} onBlur={() => setOpened(false)}
+            autoCapitalize="none" autoCorrect={false} returnKeyType="search" style={styles.input} />
+          <IconButton name="close" label="Close search" iconSize={20} style={styles.icon}
+            onPress={() => { onChangeQuery(''); setOpened(false); }} />
+        </View>
+      ) : (
+        <>
+          <Text numberOfLines={1} style={[type.secondary, styles.summary]}>{summary}</Text>
+          <IconButton name="search" label="Search your collection" iconSize={22} style={styles.icon}
+            onPress={() => setOpened(true)} />
+        </>
+      )}
+      <IconButton name="filter" label="Sort and filter collection" iconSize={22} selected={filtered}
+        style={filtered ? undefined : styles.icon} onPress={onOpenFilters} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {height: 48, flexDirection: 'row', alignItems: 'center', marginRight: -11},
+  summary: {flex: 1, minWidth: 0, color: colors.muted, fontVariant: ['tabular-nums']},
+  icon: {backgroundColor: 'transparent'},
+  field: {
+    flex: 1, minWidth: 0, height: 44, borderRadius: 22, paddingLeft: 14, flexDirection: 'row', alignItems: 'center',
+    gap: 10, backgroundColor: colors.surface,
+  },
+  input: {
+    flex: 1, minWidth: 0, alignSelf: 'stretch', paddingVertical: 0, color: colors.ink, fontFamily: 'Allo-Medium', fontSize: 16,
+  },
+});

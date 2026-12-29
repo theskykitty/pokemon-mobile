@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="353" height="120" viewBox="0 0 353 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Smooth plot">
+<path id="Vector" d="M8 86C24 86 26 65 42 70C58 75 65 90 83 69C101 48 111 83 131 61C151 39 154 74 176 54C198 34 201 75 219 48C237 21 244 58 264 37C284 16 293 48 310 29C327 10 331 36 345 18V114H8V86Z" fill="url(#paint0_linear_0_338)"/>
+<path id="Vector_2" d="M8 86C24 86 26 65 42 70C58 75 65 90 83 69C101 48 111 83 131 61C151 39 154 74 176 54C198 34 201 75 219 48C237 21 244 58 264 37C284 16 293 48 310 29C327 10 331 36 345 18" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#626770"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_338" x1="-2.52037e-07" y1="8.49366e-07" x2="-2.52037e-07" y2="114" gradientUnits="userSpaceOnUse">
+<stop stop-color="#626770" stop-opacity="0.16"/>
+<stop offset="1" stop-color="#626770" stop-opacity="0.01"/>
+</linearGradient>
+</defs>
+</svg>

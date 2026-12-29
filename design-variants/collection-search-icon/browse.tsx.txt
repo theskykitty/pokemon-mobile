@@ -1,0 +1,179 @@
+import { router } from 'expo-router';
+import { useCallback, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActionButton, colors, Pill, shadows, Sheet, type } from '@/components/collector-ui';
+import { TabEntrance } from '@/components/tab-entrance';
+import { conditions, formatPrice, variants, type Card, type Condition, type Variant } from '@/features/collection/data';
+import { useOwnership } from '@/features/collection/ownership';
+
+import { CardArtwork, CardTap } from './cards';
+import { CollectionToolbar } from './collection-toolbar';
+import { collectionValue, holdingsFor, holdingValue, type Holding } from './holdings';
+import { CollectorHeader, useDockClearance, useDockScrollReset } from './navigation';
+
+type Sort = 'recent' | 'value' | 'name';
+type Filter = { sort: Sort; condition?: Condition; variant?: Variant };
+
+const defaultFilter: Filter = {sort: 'recent'};
+const sorts: readonly {value: Sort; label: string}[] = [
+  {value: 'recent', label: 'Recently added'}, {value: 'value', label: 'Value'}, {value: 'name', label: 'Name'},
+];
+
+function openCard(card: Card) {
+  router.push({ pathname: '/card/[id]', params: {id: card.id} });
+}
+
+function LoadingCollection({ error, retry }: { error: string | null; retry: () => Promise<void> }) {
+  return error ? (
+    <View style={styles.message}>
+      <Text accessibilityLiveRegion="polite" style={type.secondary}>{error}</Text>
+      <ActionButton label="Try again" secondary onPress={() => void retry()} />
+    </View>
+  ) : <ActivityIndicator accessibilityLabel="Loading your collection" size="small" color={colors.muted} />;
+}
+
+function CollectionGrid({ rows, ownedQuantities }: { rows: Holding[]; ownedQuantities: ReadonlyMap<string, number> }) {
+  return (
+    <View style={styles.grid}>
+      {rows.map(({card, quantity}, index) => {
+        const owned = ownedQuantities.get(card.id) ?? quantity;
+        return (
+          <TabEntrance key={card.id} order={4 + Math.floor(index / 3)} style={styles.gridItem}>
+          <CardTap label={`${card.name}, ${card.set}, ${card.number}, ${owned} owned`}
+            onPress={() => openCard(card)} style={styles.gridTap}>
+            <View style={styles.artworkEdge}>
+              <CardArtwork card={card} style={styles.gridArtwork} />
+            </View>
+            <View style={styles.gridCaption}>
+              <Text numberOfLines={1} style={styles.gridName}>{card.name}</Text>
+              <Text numberOfLines={1} style={styles.gridSet}>{card.set}</Text>
+              <View style={styles.gridMetadata}>
+                <Text numberOfLines={1} style={styles.gridNumber}>#{card.number}</Text>
+                <Text numberOfLines={1} style={styles.gridQuantity}>×{owned}</Text>
+              </View>
+            </View>
+          </CardTap>
+          </TabEntrance>
+        );
+      })}
+    </View>
+  );
+}
+
+export function CollectionScreen() {
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useDockScrollReset('/collection', useCallback(() => scroll.current?.scrollTo({y: 0, animated: false}), []));
+  const dockClearance = useDockClearance();
+  const { entries, loaded, error, retry } = useOwnership();
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState(defaultFilter);
+  const [draftFilter, setDraftFilter] = useState(defaultFilter);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const holdings = useMemo(() => holdingsFor(entries), [entries]);
+  const ownedQuantities = useMemo(() => new Map(holdings.map(({card, quantity}) => [card.id, quantity])), [holdings]);
+  const cleanQuery = query.trim().toLocaleLowerCase().replace(/['’]/g, '');
+  const isFiltered = filter.condition !== undefined || filter.variant !== undefined;
+  const matchingEntries = entries.filter((entry) =>
+    (!filter.condition || filter.condition === entry.condition) && (!filter.variant || filter.variant === entry.variant));
+  // Entries are stored oldest first, so reversing them puts the latest additions on top.
+  const rows = holdingsFor(matchingEntries.reverse()).filter(({ card }) =>
+    `${card.name} ${card.set} ${card.number} ${card.rarity}`.toLocaleLowerCase().replace(/['’]/g, '').includes(cleanQuery));
+  if (filter.sort === 'value') rows.sort((a, b) => holdingValue(b) - holdingValue(a));
+  if (filter.sort === 'name') rows.sort((a, b) => a.card.name.localeCompare(b.card.name));
+  const total = `${holdings.length} ${holdings.length === 1 ? 'card' : 'cards'}`;
+  const summary = `${isFiltered ? `${rows.length} of ${total}` : total} · ${formatPrice(collectionValue(isFiltered ? rows : holdings))}`;
+
+  function showFilters() {
+    setDraftFilter(filter);
+    setFilterOpen(true);
+  }
+
+  return (
+    <>
+      <ScrollView ref={scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag" contentContainerStyle={[styles.screen, styles.collectionScreen, {paddingBottom: dockClearance}]}>
+        <TabEntrance order={0}><CollectorHeader title="Collection" /></TabEntrance>
+        {!loaded ? <LoadingCollection error={error} retry={retry} /> : (
+          <>
+            {holdings.length > 0 && (
+              <TabEntrance order={1} style={styles.toolbar}>
+                <CollectionToolbar summary={summary} query={query} onChangeQuery={setQuery}
+                  filtered={isFiltered} onOpenFilters={showFilters} />
+              </TabEntrance>
+            )}
+            {rows.length === 0 ? (
+              <View style={styles.message}>
+                <Text accessibilityLiveRegion="polite" style={type.secondary}>
+                  {holdings.length ? 'No cards match your search.' : 'Your collection is empty.'}
+                </Text>
+                {holdings.length ? (
+                  <ActionButton label="Clear search and filters" secondary onPress={() => { setQuery(''); setFilter({sort: filter.sort}); }} />
+                ) : <ActionButton label="Find cards" secondary onPress={() => router.push('/search')} />}
+              </View>
+            ) : (
+              <CollectionGrid rows={rows} ownedQuantities={ownedQuantities} />
+            )}
+          </>
+        )}
+      </ScrollView>
+      <Sheet visible={filterOpen} onClose={() => setFilterOpen(false)}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.filterBody}>
+          <Text accessibilityRole="header" style={type.section}>Sort and filter</Text>
+          <View style={styles.filterGroup}>
+            <Text style={type.secondary}>Sort by</Text>
+            <View style={styles.filterOptions}>
+              {sorts.map(({value, label}) => (
+                <Pill key={value} label={label} selected={draftFilter.sort === value}
+                  onPress={() => setDraftFilter((current) => ({...current, sort: value}))} />
+              ))}
+            </View>
+          </View>
+          <View style={styles.filterGroup}>
+            <Text style={type.secondary}>Condition</Text>
+            <View style={styles.filterOptions}>
+              {conditions.map((condition) => (
+                <Pill key={condition} label={condition} selected={draftFilter.condition === condition}
+                  onPress={() => setDraftFilter((current) => ({
+                    ...current, condition: current.condition === condition ? undefined : condition,
+                  }))} />
+              ))}
+            </View>
+          </View>
+          <View style={styles.filterGroup}>
+            <Text style={type.secondary}>Variant</Text>
+            <View style={styles.filterOptions}>
+              {variants.filter((variant) => variant !== 'Reverse Holofoil' || entries.some((entry) => entry.variant === variant)).map((variant) => (
+                <Pill key={variant} label={variant} selected={draftFilter.variant === variant}
+                  onPress={() => setDraftFilter((current) => ({
+                    ...current, variant: current.variant === variant ? undefined : variant,
+                  }))} />
+              ))}
+            </View>
+          </View>
+          <ActionButton label="Apply" onPress={() => { setFilter(draftFilter); setFilterOpen(false); }} />
+        </ScrollView>
+      </Sheet>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { paddingHorizontal: 20, paddingTop: 4, gap: 20 },
+  collectionScreen: { gap: 16 },
+  toolbar: { marginTop: -24, marginBottom: -8 },
+  message: { alignItems: 'flex-start', gap: 12, paddingVertical: 8 },
+  filterBody: { gap: 20, paddingBottom: 10 },
+  filterGroup: { gap: 4 },
+  filterOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '3%', rowGap: 22, paddingTop: 2 },
+  gridItem: { width: '31.33%', minWidth: 0 },
+  gridTap: {gap: 8},
+  artworkEdge: { borderRadius: 6, boxShadow: shadows.card },
+  gridArtwork: { width: '100%', borderRadius: 6 },
+  gridCaption: { gap: 1 },
+  gridName: { color: colors.ink, fontSize: 14, lineHeight: 19, fontFamily: 'Allo-SemiBold' },
+  gridSet: { color: colors.muted, fontFamily: 'Allo-Medium', fontSize: 12, lineHeight: 17 },
+  gridMetadata: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 4 },
+  gridNumber: { flexShrink: 1, color: colors.faint, fontFamily: 'Allo-Medium', fontSize: 12, lineHeight: 17, fontVariant: ['tabular-nums'] },
+  gridQuantity: { color: colors.ink, fontSize: 13, lineHeight: 17, fontFamily: 'Allo-SemiBold', fontVariant: ['tabular-nums'] },
+});
